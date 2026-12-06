@@ -200,12 +200,12 @@ void OrderEntry::operator()(Trace<server::oms::Batch> const &) {
   throw server::oms::NotSupported{"not supported"sv};
 }
 
-void OrderEntry::operator()(
-    Trace<CreateOrder> const &event, server::oms::Order const &, server::oms::RefData const &ref_data, std::string_view const &request_id) {
+void OrderEntry::operator()(Trace<server::oms::Create> const &event) {
   if (!ready()) [[unlikely]] {
     throw server::oms::NotReady{"not ready"sv};
   }
-  auto &[trace_info, create_order] = event;
+  auto &[trace_info, create] = event;
+  auto &[order, ref_data, create_order, request_id] = create;
   if (std::isfinite(create_order.stop_price)) [[unlikely]] {
     throw RuntimeError{"stop_price not supported"sv};
   }
@@ -236,16 +236,12 @@ void OrderEntry::operator()(
   msg_seq_num_to_request_id_.emplace(msg_seq_num, request_id);
 }
 
-void OrderEntry::operator()(
-    Trace<ModifyOrder> const &event,
-    server::oms::Order const &order,
-    server::oms::RefData const &ref_data,
-    std::string_view const &request_id,
-    [[maybe_unused]] std::string_view const &previous_request_id) {
+void OrderEntry::operator()(Trace<server::oms::Modify> const &event) {
   if (!ready()) [[unlikely]] {
     throw server::oms::NotReady{"not ready"sv};
   }
-  auto &[trace_info, modify_order] = event;
+  auto &[trace_info, modify] = event;
+  auto &[order, ref_data, modify_order, request_id, previous_request_id] = modify;
   auto side = map(order.side);
   auto ord_type = map(order.order_type);
   // note! using deribit_label might be slower, but using orig_cl_ord_id seems error-prone
@@ -267,15 +263,12 @@ void OrderEntry::operator()(
   msg_seq_num_to_request_id_.emplace(msg_seq_num, request_id);
 }
 
-void OrderEntry::operator()(
-    Trace<CancelOrder> const &,
-    server::oms::Order const &order,
-    server::oms::RefData const &,
-    std::string_view const &request_id,
-    [[maybe_unused]] std::string_view const &previous_request_id) {
+void OrderEntry::operator()(Trace<server::oms::Cancel> const &event) {
   if (!ready()) [[unlikely]] {
     throw server::oms::NotReady{"not ready"sv};
   }
+  auto &[trace_info, cancel] = event;
+  auto &[order, ref_data, cancel_order, request_id, previous_request_id] = cancel;
   // note! using deribit_label might be slower, but using orig_cl_ord_id seems error-prone
   auto order_cancel_request = protocol::fix::OrderCancelRequest{
       .cl_ord_id = {},
