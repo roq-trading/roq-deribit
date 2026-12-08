@@ -376,7 +376,7 @@ void MarketData::operator()(Trace<protocol::fix::Heartbeat> const &event, fix::H
 
 void MarketData::operator()(Trace<protocol::fix::Logon> const &event, fix::Header const &header) {
   auto &[trace_info, logon] = event;
-  log::info<2>("event={{header={}, logon={}}}"sv, header, logon);
+  log::info<4>("event={{header={}, logon={}}}"sv, header, logon);
   download_.begin(trace_info);
 }
 
