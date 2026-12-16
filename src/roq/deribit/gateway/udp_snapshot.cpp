@@ -302,7 +302,7 @@ void UDPSnapshot::operator()(Trace<::deribit::sbe::multicast::Snapshot> const &e
           // note! just wait for next snapshot
         };
         auto force = false;
-        instrument.mbp_sequencer(channel.bids, channel.asks, change_id, force, publish_snapshot, request_snapshot);
+        instrument.mbp_sequencer(trace_info, channel.bids, channel.asks, change_id, force, publish_snapshot, request_snapshot);
       }
       channel.instrument_id = {};
       channel.bids.clear();

@@ -59,10 +59,10 @@ void Controller::dispatch() {
   std::chrono::nanoseconds next_yield_ = {};
   auto ok = true;
   while (ok) {
-    auto now = clock::get_system();
-    refresh(now);
-    if (next_yield_ < now && YIELD_FREQUENCY.count() > 0) {
-      next_yield_ = now + YIELD_FREQUENCY;
+    TraceInfo trace_info;
+    refresh(trace_info);
+    if (next_yield_ < trace_info.origin_create_time && YIELD_FREQUENCY.count() > 0) {
+      next_yield_ = trace_info.origin_create_time + YIELD_FREQUENCY;
       io::sys::Scheduler::yield();
     }
     for (size_t i = 0; ok && i < DISPATCH_THIS_MANY_BEFORE_CHECKING_CLOCK; ++i) {
@@ -71,16 +71,15 @@ void Controller::dispatch() {
   }
 }
 
-void Controller::operator()(State state) {
+void Controller::operator()(TraceInfo const &trace_info, State state) {
   assert(state_ != state);
   state_ = state;
   log::info("state={}"sv, state_);
-  auto now = clock::get_system();
-  next_update_ = now + WAIT_THIS_LONG_BEFORE_NEXT_STATE_CHANGE;
+  next_update_ = trace_info.origin_create_time + WAIT_THIS_LONG_BEFORE_NEXT_STATE_CHANGE;
 }
 
-void Controller::refresh(std::chrono::nanoseconds now) {
-  if (now < next_update_) {
+void Controller::refresh(TraceInfo const &trace_info) {
+  if (trace_info.origin_create_time < next_update_) {
     return;
   }
   switch (state_) {
@@ -89,26 +88,26 @@ void Controller::refresh(std::chrono::nanoseconds now) {
       // wait for the Ready event
       break;
     case READY:
-      (*this)(State::CREATE_ORDER);
+      (*this)(trace_info, State::CREATE_ORDER);
       break;
     case CREATE_ORDER:
-      (*this)(State::WAITING_CREATE);
+      (*this)(trace_info, State::WAITING_CREATE);
       create_order();
       break;
     case WAITING_CREATE:
       log::warn("Request has timed out"sv);
-      (*this)(State::DONE);
+      (*this)(trace_info, State::DONE);
       break;
     case WORKING:
-      (*this)(State::CANCEL_ORDER);
+      (*this)(trace_info, State::CANCEL_ORDER);
       break;
     case CANCEL_ORDER:
-      (*this)(State::WAITING_CANCEL);
+      (*this)(trace_info, State::WAITING_CANCEL);
       cancel_order();
       break;
     case WAITING_CANCEL:
       log::warn("Request has timed out"sv);
-      (*this)(State::DONE);
+      (*this)(trace_info, State::DONE);
       break;
     case DONE:
       (*dispatcher_).stop();
@@ -178,13 +177,13 @@ void Controller::operator()(Trace<Control> const &, [[maybe_unused]] uint64_t op
 
 void Controller::operator()(
     Trace<DownloadBegin> const &event, [[maybe_unused]] uint64_t opaque, [[maybe_unused]] bool is_last, [[maybe_unused]] uint8_t user_id) {
-  auto &[message_info, download_begin] = event;
+  auto &[trace_info, download_begin] = event;
   log::warn("download_begin={}"sv, download_begin);
 }
 
 void Controller::operator()(
     Trace<DownloadEnd> const &event, [[maybe_unused]] uint64_t opaque, [[maybe_unused]] bool is_last, [[maybe_unused]] uint8_t user_id) {
-  auto &[message_info, download_end] = event;
+  auto &[trace_info, download_end] = event;
   log::warn("download_end={}"sv, download_end);
   auto max_order_id = download_end.max_order_id;
   if (max_order_id_ < max_order_id) {
@@ -194,15 +193,15 @@ void Controller::operator()(
 }
 
 void Controller::operator()(Trace<Ready> const &event, [[maybe_unused]] uint64_t opaque, [[maybe_unused]] bool is_last, [[maybe_unused]] uint8_t user_id) {
-  auto &[message_info, ready] = event;
+  auto &[trace_info, ready] = event;
   log::warn("ready={}"sv, ready);
   assert(state_ == State::UNDEFINED);
-  (*this)(State::READY);
+  (*this)(trace_info, State::READY);
 }
 
 void Controller::operator()(
     Trace<GatewaySettings> const &event, [[maybe_unused]] uint64_t opaque, [[maybe_unused]] bool is_last, [[maybe_unused]] uint8_t user_id) {
-  auto &[message_info, gateway_settings] = event;
+  auto &[trace_info, gateway_settings] = event;
   log::warn("gateway_settings={}"sv, gateway_settings);
 }
 
@@ -260,7 +259,7 @@ void Controller::operator()(
 }
 
 void Controller::operator()(Trace<OrderAck> const &event, [[maybe_unused]] uint64_t opaque, [[maybe_unused]] bool is_last, [[maybe_unused]] uint8_t user_id) {
-  auto &[message_info, order_ack] = event;
+  auto &[trace_info, order_ack] = event;
   log::warn("order_ack={}"sv, order_ack);
   // waiting?
   if (!utils::has_request_maybe_completed(order_ack.request_status)) {
@@ -269,7 +268,7 @@ void Controller::operator()(Trace<OrderAck> const &event, [[maybe_unused]] uint6
   // failed?
   if (utils::has_request_failed(order_ack.request_status)) {
     log::warn("Request has failed: status={}"sv, order_ack.request_status);
-    (*this)(State::DONE);
+    (*this)(trace_info, State::DONE);
     return;
   }
   // success?
@@ -279,20 +278,20 @@ void Controller::operator()(Trace<OrderAck> const &event, [[maybe_unused]] uint6
       log::fatal("Unexpected"sv);
       break;
     case CREATE_ORDER:
-      (*this)(State::WORKING);
+      (*this)(trace_info, State::WORKING);
       break;
     case MODIFY_ORDER:
       log::fatal("Unexpected"sv);
       break;
     case CANCEL_ORDER:
-      (*this)(State::DONE);
+      (*this)(trace_info, State::DONE);
       break;
   }
 }
 
 void Controller::operator()(
     Trace<OrderUpdate> const &event, [[maybe_unused]] uint64_t opaque, [[maybe_unused]] bool is_last, [[maybe_unused]] uint8_t user_id) {
-  auto &[message_info, order_update] = event;
+  auto &[trace_info, order_update] = event;
   log::warn("order_update={}"sv, order_update);
 }
 

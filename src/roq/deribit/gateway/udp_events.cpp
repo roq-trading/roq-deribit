@@ -343,7 +343,8 @@ void UDPEvents::operator()(Trace<::deribit::sbe::multicast::Book> const &event, 
               retries);
           // note! just wait for snapshot
         };
-        instrument.mbp_sequencer(channel.bids, channel.asks, change_id, change_id, prev_change_id, publish_update, publish_snapshot, request_snapshot);
+        instrument.mbp_sequencer(
+            trace_info, channel.bids, channel.asks, change_id, change_id, prev_change_id, publish_update, publish_snapshot, request_snapshot);
       } catch (BadState &) {
         log::warn(
             R"(RESUBSCRIBE MBP exchange="{}", symbol="{}", security_id={}, change_id={})"sv,

@@ -34,9 +34,9 @@ struct Controller final : public server::Handler2, public io::sys::Signal::Handl
     DONE,
   };
 
-  void operator()(State);
+  void operator()(TraceInfo const &, State);
 
-  void refresh(std::chrono::nanoseconds now);
+  void refresh(TraceInfo const &);
 
   void create_order();
   void cancel_order();
